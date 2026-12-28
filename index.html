@@ -1916,6 +1916,7 @@ sb.auth.onAuthStateChange((ev,s)=>{
   document.addEventListener('click',ev=>{
     const t=ev.target;
     if(t.closest('[data-tab]')||t.closest('[data-goto]')){enter(cur());return}
+    if(t.closest('#tbSeg [data-s]')){enter(document.getElementById('tbBody'),1100);return}
     const s=t.closest('[data-sub]');if(s){const p=s.closest('section');enter(p&&p.querySelector('[data-bodyof]'),1100);return}
     if(t.closest('#prev,#next,#todayBtn,#p-cal .seg button,.mini h3 button')){const c=document.getElementById('cal');c.classList.remove('swap');void c.offsetWidth;c.classList.add('swap')}
   });
