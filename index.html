@@ -1010,10 +1010,10 @@ function renderPeople(){
   let h='<div class="head"><div><h1>People and access</h1><p class="summary">Everyone signs in with their own email and password. The President decides each person’s role.</p></div></div>';
   h+='<div class="panel box subbox"><h3>How to add a lead</h3><p class="meta">1. Send them the portal link.<br>2. They tap Create an account and confirm their email.<br>3. They appear below under Waiting for approval. Approve them and choose their role and department.</p></div>';
   h+='<div class="panel box subbox"><h3>Waiting for approval ('+reqs.length+')</h3>';
-  h+=reqs.length?reqs.map(r=>'<div class="srow"><div><b>'+esc(nameOf(r.id))+'</b></div>'+(pres?'<div class="btnrow" style="margin:0"><button class="btn sm" data-approve="'+r.id+'">Approve</button></div>':'')+'</div>').join(''):'<p class="empty">No one is waiting.</p>';
+  h+=reqs.length?reqs.map(r=>'<div class="srow"><div><b>'+esc(nameOf(r.id))+'</b>'+(emOf(r.id)?'<small>'+esc(emOf(r.id))+'</small>':'')+'</div>'+(pres?'<div class="btnrow" style="margin:0"><button class="btn sm" data-approve="'+r.id+'">Approve</button></div>':'')+'</div>').join(''):'<p class="empty">No one is waiting.</p>';
   h+='</div><div class="panel box subbox"><h3>Current access ('+(C.members.length+1)+')</h3>';
-  h+='<div class="srow"><div><b>'+esc(ownerId?nameOf(ownerId):'President')+'</b><small>'+titleOf({role:ownerRole})+' · full access</small></div></div>';
-  h+=C.members.map(m=>'<div class="srow"><div><b>'+esc(nameOf(m.id))+'</b><small>'+esc(titleOf(m))+(m.role==='president'?' · full access':'')+'</small></div>'+(pres&&(m.role!=='president'||me.isSuper)?'<div class="btnrow" style="margin:0"><button class="btn ghost sm" data-editm="'+m.id+'">Change role</button><button class="btn ghost sm" data-rmm="'+m.id+'">Remove</button></div>':'')+'</div>').join('');
+  h+='<div class="srow"><div><b>'+esc(ownerId?nameOf(ownerId):'President')+'</b><small>'+titleOf({role:ownerRole})+' · full access'+(emOf(ownerId)?' · '+esc(emOf(ownerId)):'')+'</small></div></div>';
+  h+=C.members.map(m=>'<div class="srow"><div><b>'+esc(nameOf(m.id))+'</b><small>'+esc(titleOf(m))+(m.role==='president'?' · full access':'')+(emOf(m.id)?' · '+esc(emOf(m.id)):'')+'</small></div>'+(pres&&(m.role!=='president'||me.isSuper)?'<div class="btnrow" style="margin:0"><button class="btn ghost sm" data-editm="'+m.id+'">Change role</button><button class="btn ghost sm" data-rmm="'+m.id+'">Remove</button></div>':'')+'</div>').join('');
   h+='</div>';
   if(!pres)h+='<p class="note">Only the President can change roles.</p>';else if(me.isSuper)h+='<p class="note">As Super admin you can also give or remove the President role.</p>';
   P.innerHTML=h;
@@ -1714,10 +1714,11 @@ const SBX={
   async must(p){const r=await p;if(r.error)throw new Error(r.error.message);return r.data}
 };
 /* fetchers: return docs in the shape the portal code expects */
+const EMAILS={};const emOf=id=>me.isSuper&&EMAILS[id]?EMAILS[id]:'';
 const FETCH={
   async profiles(){
     const rows=await SBX.must(sb.from('profiles').select('*'));
-    rows.forEach(p=>{NAMES[p.id]=p.full_name||p.email||''});
+    rows.forEach(p=>{NAMES[p.id]=p.full_name||p.email||'';EMAILS[p.id]=p.email||''});
     const top=rows.find(p=>p.role==='superadmin')||rows.find(p=>p.role==='president');ownerId=top?top.id:null;ownerRole=top?top.role:'president';
     C.members=rows.filter(p=>p.role!=='pending'&&p.id!==ownerId).map(p=>({id:p.id,role:p.role,dept:p.dept||'',zone:p.zone||''}));
     C.requests=rows.filter(p=>p.role==='pending').map(p=>({id:p.id}));
