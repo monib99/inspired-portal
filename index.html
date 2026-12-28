@@ -565,7 +565,7 @@ const today=new Date();today.setHours(0,0,0,0);
 
 const YEAR=new Date().getFullYear();
 /* ========== app state ========== */
-let ownerId=null;
+let ownerId=null,ownerRole='president';
 let me={id:null,name:'',isOwner:false,canWrite:true,role:'',all:false,dept:'',zone:'',team:false,title:''};
 const C={members:[],requests:[],events:[],tasks:[],people:[],studies:[],progress:[],attendance:[],notes:[],rec:[],tor:[],media:[]};
 const BASEZ=Object.assign({},ZONES);
@@ -793,13 +793,14 @@ $('#chips').addEventListener('click',ev=>{
 /* ========== permissions ========== */
 const ROLES=[['vp','Vice President'],['lead','Department lead'],['zone','Zone lead'],['team','Team member']];
 function titleOf(m){
+  if(m.role==='superadmin')return 'Super admin';
   if(m.role==='president')return 'President';
   if(m.role==='vp')return 'Vice President';
   if(m.role==='zone')return (ZONES[m.zone]||'Zone')+' lead';
   return (DEPTS[m.dept]?DEPTS[m.dept].n:'')+(m.role==='team'?' team':' lead');
 }
 function applyRole(m){
-  me.role=m.role;me.all=m.role==='president'||m.role==='vp';me.dept=m.dept||'';me.zone=m.zone||'';me.team=m.role==='team';me.title=titleOf(m);
+  me.role=m.role;me.all=m.role==='president'||m.role==='vp';me.dept=m.dept||'';me.zone=m.zone||'';me.team=m.role==='team';me.title=titleOf(m);if(m.role==='superadmin')me.all=true;
 }
 const canEditEvent=e=>me.canWrite&&(me.all||(!me.team&&!!me.dept&&e.dept===me.dept)||(!!me.zone&&e.zone===me.zone));
 const canSeeBudget=e=>me.all||me.dept==='finance'||(!me.team&&!!me.dept&&e.dept===me.dept)||(!!me.zone&&e.zone===me.zone);
@@ -860,7 +861,7 @@ let rq=0;
 function schedule(){cancelAnimationFrame(rq);rq=requestAnimationFrame(()=>{try{renderAll()}catch(e){console.error(e);$('#gate').hidden=false;$('#gate').innerHTML='<div class="panel box gatebox"><h2>Something went wrong</h2><p>'+esc(e.message)+'</p></div>'}})}
 function renderAll(){
   if(!READY.members)return;
-  let info=me.isOwner?{role:'president'}:C.members.find(x=>x.id===me.id);
+  let info=me.isOwner?{role:me.isSuper?'superadmin':'president'}:C.members.find(x=>x.id===me.id);
   $('#me').innerHTML='<b>'+esc(me.name||'You')+'</b><span>'+esc(info?titleOf(info):'')+'</span>';
   if(!info){showPending();return}
   applyRole(info);
@@ -977,8 +978,8 @@ $('#taskList').addEventListener('click',ev=>{
 });
 function assignable(){
   const list=[];
-  if(ownerId)list.push([ownerId,nameOf(ownerId)+' (President)']);
-  C.members.forEach(m=>{if(me.all||m.id===me.id||(!!me.dept&&m.dept===me.dept)||(!!me.zone&&m.zone===me.zone))list.push([m.id,nameOf(m.id)+' ('+titleOf(m)+')'])});
+  if(ownerId)list.push([ownerId,nameOf(ownerId)+' ('+titleOf({role:ownerRole})+')']);
+  C.members.forEach(m=>{if(me.all||m.role==='president'||m.id===me.id||(!!me.dept&&m.dept===me.dept)||(!!me.zone&&m.zone===me.zone))list.push([m.id,nameOf(m.id)+' ('+titleOf(m)+')'])});
   if(!list.some(x=>x[0]===me.id))list.push([me.id,'Me']);
   return list;
 }
@@ -1008,16 +1009,16 @@ function renderPeople(){
   h+='<div class="panel box subbox"><h3>Waiting for approval ('+reqs.length+')</h3>';
   h+=reqs.length?reqs.map(r=>'<div class="srow"><div><b>'+esc(nameOf(r.id))+'</b></div>'+(pres?'<div class="btnrow" style="margin:0"><button class="btn sm" data-approve="'+r.id+'">Approve</button></div>':'')+'</div>').join(''):'<p class="empty">No one is waiting.</p>';
   h+='</div><div class="panel box subbox"><h3>Current access ('+(C.members.length+1)+')</h3>';
-  h+='<div class="srow"><div><b>'+esc(ownerId?nameOf(ownerId):'President')+'</b><small>President · full access</small></div></div>';
-  h+=C.members.map(m=>'<div class="srow"><div><b>'+esc(nameOf(m.id))+'</b><small>'+esc(titleOf(m))+'</small></div>'+(pres?'<div class="btnrow" style="margin:0"><button class="btn ghost sm" data-editm="'+m.id+'">Change role</button><button class="btn ghost sm" data-rmm="'+m.id+'">Remove</button></div>':'')+'</div>').join('');
+  h+='<div class="srow"><div><b>'+esc(ownerId?nameOf(ownerId):'President')+'</b><small>'+titleOf({role:ownerRole})+' · full access</small></div></div>';
+  h+=C.members.map(m=>'<div class="srow"><div><b>'+esc(nameOf(m.id))+'</b><small>'+esc(titleOf(m))+(m.role==='president'?' · full access':'')+'</small></div>'+(pres&&(m.role!=='president'||me.isSuper)?'<div class="btnrow" style="margin:0"><button class="btn ghost sm" data-editm="'+m.id+'">Change role</button><button class="btn ghost sm" data-rmm="'+m.id+'">Remove</button></div>':'')+'</div>').join('');
   h+='</div>';
-  if(!pres)h+='<p class="note">Only the President can change roles.</p>';
+  if(!pres)h+='<p class="note">Only the President can change roles.</p>';else if(me.isSuper)h+='<p class="note">As Super admin you can also give or remove the President role.</p>';
   P.innerHTML=h;
 }
 function roleForm(id,existing){
   const m=existing||{};
   openForm({title:existing?'Change role':'Approve access',note:nameOf(id),submit:existing?'Save':'Approve',fields:[
-    {name:'role',label:'Role',type:'select',options:ROLES,value:m.role||'lead'},
+    {name:'role',label:'Role',type:'select',options:(me.isSuper?[['president','President']]:[]).concat(ROLES),value:m.role||'lead'},
     {name:'dept',label:'Department (for department leads and team)',type:'select',options:[['','None']].concat(Object.keys(DEPTS).map(k=>[k,DEPTS[k].n])),value:m.dept||''},
     {name:'zone',label:'Zone (for zone leads)',type:'select',options:[['','None']].concat(Object.keys(ZONES).map(k=>[k,ZONES[k]])),value:m.zone||''}
   ],onSubmit:async v=>{
@@ -1714,12 +1715,12 @@ const FETCH={
   async profiles(){
     const rows=await SBX.must(sb.from('profiles').select('*'));
     rows.forEach(p=>{NAMES[p.id]=p.full_name||p.email||''});
-    const pres=rows.find(p=>p.role==='president');ownerId=pres?pres.id:null;
-    C.members=rows.filter(p=>p.role!=='pending'&&p.role!=='president').map(p=>({id:p.id,role:p.role,dept:p.dept||'',zone:p.zone||''}));
+    const top=rows.find(p=>p.role==='superadmin')||rows.find(p=>p.role==='president');ownerId=top?top.id:null;ownerRole=top?top.role:'president';
+    C.members=rows.filter(p=>p.role!=='pending'&&p.id!==ownerId).map(p=>({id:p.id,role:p.role,dept:p.dept||'',zone:p.zone||''}));
     C.requests=rows.filter(p=>p.role==='pending').map(p=>({id:p.id}));
     const mine=rows.find(p=>p.id===me.id);
     if(mine){me.profile=mine;me.name=mine.full_name||mine.email||''}
-    me.isOwner=!!(mine&&mine.role==='president');
+    me.isOwner=!!(mine&&(mine.role==='president'||mine.role==='superadmin'));me.isSuper=!!(mine&&mine.role==='superadmin');
     READY.members=true;READY.requests=true;
   },
   async events(){

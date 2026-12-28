@@ -458,3 +458,8 @@ revoke all on all functions in schema public from anon;
 -- events.status / decided_by / decided_at / decline_note, triggers events_approval and
 -- event_budget_approval, media_files and storage policies: see migration
 -- "activity_approval_and_photo_uploads".
+
+-- Migration "superadmin_role": adds the role 'superadmin' above the President.
+-- is_all() and is_president() now include it, is_superadmin() is new, and the
+-- guard_top_roles trigger on profiles lets only the Super admin give, change or
+-- remove the President or Super admin role.
