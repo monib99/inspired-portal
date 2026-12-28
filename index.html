@@ -459,6 +459,9 @@ dialog.wide{width:min(920px,calc(100vw - 24px))}
 .lb{padding:16px;display:grid;gap:10px}
 .lb img{display:block;max-width:100%;max-height:68vh;margin:0 auto;border-radius:10px;background:var(--soft)}
 .lb .fnote{text-align:center}
+
+.authmsg.good{color:var(--ok);font-weight:600}
+#invLink{font-size:13px;margin:8px 0 2px}
 </style></head><body>
 <div id="boot" class="boot">Loading…</div>
 <div id="auth" hidden><form id="authForm" class="authbox" data-mode="in" novalidate>
@@ -1886,7 +1889,7 @@ $('#authForm').addEventListener('submit',async ev=>{
     else if(m==='up'){
       if(!name){msg('Please enter your full name.');return}
       if(pw.length<8){msg('Password must be at least 8 characters.');return}
-      const r=await sb.auth.signUp({email,password:pw,options:{data:{full_name:name},emailRedirectTo:location.href.split('#')[0]}});
+      const r=await sb.auth.signUp({email,password:pw,options:{data:Object.assign({full_name:name},invGet()?{invite:invGet()}:{}),emailRedirectTo:location.origin+location.pathname}});
       if(r.error)msg(r.error.message);
       else if(!r.data.session)showAuth('in','Account created. Check your email for a confirmation link, then sign in.');
     }
@@ -1901,7 +1904,7 @@ async function onSession(s){
   $('#boot').hidden=true;
   if(!s){clearInterval(pollT);started=false;me.id=null;showAuth('in');return}
   $('#auth').hidden=true;$('#shell').hidden=false;
-  me.id=s.user.id;me.name=(s.user.user_metadata&&s.user.user_metadata.full_name)||s.user.email||'';
+  me.id=s.user.id;me.name=(s.user.user_metadata&&s.user.user_metadata.full_name)||s.user.email||'';me.meta=s.user.user_metadata||{};
   me.canWrite=true;
   index();renderChips();
   if(started)return;started=true;
@@ -2088,6 +2091,83 @@ async function openPhoto(rid,i){
   if(!d.open)d.showModal();
 }
 document.addEventListener('click',ev=>{const t=ev.target.closest('[data-photo]');if(t){ev.preventDefault();openPhoto(t.dataset.photo,+t.dataset.i)}});
+
+/* ================================================================
+   One-time President link: the Super admin creates it, the President
+   opens it, creates an account and is in straight away (no approval).
+   ================================================================ */
+const INV_KEY='portal-invite';
+(function(){try{const u=new URL(location.href),t=u.searchParams.get('invite');if(t){localStorage.setItem(INV_KEY,t);u.searchParams.delete('invite');history.replaceState(null,'',u.pathname+u.search+u.hash)}}catch(e){}})();
+const invGet=()=>{try{return localStorage.getItem(INV_KEY)||''}catch(e){return ''}};
+const invClear=()=>{try{localStorage.removeItem(INV_KEY)}catch(e){}};
+const INV_WELCOME='You have been invited as President. Create your account and you will go straight in.';
+/* sign-in screen: open on "Create your account" with a welcome line */
+const _invShowAuth=showAuth;
+showAuth=function(mode,msg){
+  const first=!!invGet()&&(!mode||mode==='in')&&!msg&&!showAuth.seen;
+  if(first)showAuth.seen=true;
+  _invShowAuth(first?'up':mode,first?INV_WELCOME:msg);
+  $('#authMsg').classList.toggle('good',$('#authMsg').textContent===INV_WELCOME);
+};
+/* after sign-in: use the link instead of waiting for approval */
+let invTried=null;
+const _invShowPending=showPending;
+showPending=async function(){
+  const t=invGet()||(me.meta&&me.meta.invite)||'';
+  if(t&&invTried!==me.id){
+    invTried=me.id;let res='';
+    try{const r=await sb.rpc('redeem_invite',{p_token:t});res=r.data||''}catch(e){}
+    if(res==='ok'){invClear();toast('Welcome. You are now the President.');await loadAll();return}
+    if(res)invClear();
+    await _invShowPending();
+    if(res==='used'||res==='expired'||res==='invalid'||res==='taken'){
+      const p=$('#gate .gatebox p');if(p)p.textContent='This President link '+(res==='expired'?'has expired':res==='taken'?'can no longer be used because a President is already set':'has already been used or was replaced')+'. Ask the Super admin for a new link, or wait for them to approve your account.';
+    }
+    return;
+  }
+  return _invShowPending();
+};
+/* People and access: the Super admin's link box */
+const inv={loaded:false,row:null,busy:false};
+const invUrl=t=>location.origin+location.pathname+'?invite='+t;
+async function invLoad(){try{const r=await sb.rpc('current_president_invite');inv.row=r.data||null}catch(e){inv.row=null}inv.loaded=true}
+const _invRenderPeople=renderPeople;
+renderPeople=function(){
+  _invRenderPeople();
+  if(!me.isSuper)return;
+  const P=$('#p-people'),hasPres=C.members.some(m=>m.role==='president');
+  if(!inv.loaded&&!inv.busy){inv.busy=true;invLoad().then(()=>{inv.busy=false;if(page==='people')renderPeople()})}
+  let h='<div class="panel box subbox" id="invBox"><h3>President link</h3>';
+  if(hasPres)h+='<p class="meta">A President is already set. To hand the role to someone else, change the current President’s role first, then create a link here.</p>';
+  else if(!inv.loaded)h+='<p class="meta">Loading…</p>';
+  else if(inv.row){
+    h+='<p class="meta">Send this link to the President. He opens it, creates his account and goes straight in as President, with no approval. It works once and expires on '+esc(new Date(inv.row.expires_at).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}))+'.</p>';
+    h+='<input id="invLink" readonly value="'+esc(invUrl(inv.row.token))+'" aria-label="President link" onfocus="this.select()">';
+    h+='<div class="btnrow"><button class="btn sm" data-inv="copy">Copy link</button>'+(navigator.share?'<button class="btn ghost sm" data-inv="share">Share</button>':'')+'<button class="btn ghost sm" data-inv="new">Make a new link</button><button class="btn ghost sm" data-inv="cancel">Cancel link</button></div>';
+    h+='<p class="note">Anyone with this link can become President, so send it only to him.</p>';
+  }else{
+    h+='<p class="meta">Create a one-time link for the President. He opens it, creates his account and goes straight in as President, with no approval needed.</p>';
+    h+='<div class="btnrow"><button class="btn sm" data-inv="new">Create President link</button></div>';
+  }
+  h+='</div>';
+  const head=P.querySelector('.head');if(head)head.insertAdjacentHTML('afterend',h);
+};
+async function invCopy(){
+  const el=$('#invLink');if(!el)return;
+  try{await navigator.clipboard.writeText(el.value);toast('Link copied.')}
+  catch(e){el.focus();el.select();try{document.execCommand('copy');toast('Link copied.')}catch(e2){toast('Press and hold the link to copy it.',true)}}
+}
+document.addEventListener('click',async ev=>{
+  const b=ev.target.closest('[data-inv]');if(!b||!me.isSuper)return;
+  const a=b.dataset.inv;
+  if(a==='copy')return invCopy();
+  if(a==='share'){try{await navigator.share({title:document.title,text:'Your link to join the portal as President:',url:$('#invLink').value})}catch(e){}return}
+  b.disabled=true;
+  try{
+    if(a==='new'){const r=await sb.rpc('create_president_invite');if(r.error){toast(r.error.message,true)}else{inv.row=r.data;inv.loaded=true;toast('President link created.')}}
+    else if(a==='cancel'){const r=await sb.rpc('cancel_president_invite');if(r.error)toast(r.error.message,true);else{inv.row=null;toast('Link cancelled.')}}
+  }finally{renderPeople()}
+});
 
 /* ========== motion, hover and cursor layer ========== */
 (function(){

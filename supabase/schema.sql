@@ -463,3 +463,8 @@ revoke all on all functions in schema public from anon;
 -- is_all() and is_president() now include it, is_superadmin() is new, and the
 -- guard_top_roles trigger on profiles lets only the Super admin give, change or
 -- remove the President or Super admin role.
+
+-- Migration "president_invite_link": table invites (no direct access) and the
+-- functions create_president_invite(), current_president_invite(),
+-- cancel_president_invite() (Super admin only) and redeem_invite(token), which
+-- makes a newly signed-up person President once, without approval.
