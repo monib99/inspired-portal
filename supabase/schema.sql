@@ -448,3 +448,13 @@ revoke all on all functions in schema public from anon;
 --
 --   update public.profiles set role = 'president' where email = 'YOUR-EMAIL-HERE';
 -- =====================================================================
+
+-- =====================================================================
+-- Added 28 Dec 2026: helper functions, activity approval, photo uploads.
+-- (Already applied to the live project as migrations.)
+-- =====================================================================
+-- claim_president(), president_exists(), records_media_plan_update policy: see migrations
+-- "claim_president_and_media_plan_policy" and "president_exists_helper".
+-- events.status / decided_by / decided_at / decline_note, triggers events_approval and
+-- event_budget_approval, media_files and storage policies: see migration
+-- "activity_approval_and_photo_uploads".

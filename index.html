@@ -441,6 +441,24 @@ dialog input:focus,dialog select:focus,dialog textarea:focus,.authbox input:focu
 #cur.txt i::before{transform:scale(.35);background:var(--orange)}
 #cur.down i::before{transform:scale(.75);background:rgba(243,154,31,.3)}
 @media print{#cur,body::before{display:none!important}}
+/* ===== activity approval + photos ===== */
+.pill.pend,.wcard.pend{border-left-style:dashed;opacity:.78}
+.pendnote{margin:8px 0 0;background:color-mix(in srgb,var(--amber) 16%,var(--surface));color:#7A4A00;border-radius:8px;padding:6px 9px;font-size:13px;font-weight:500}
+.evbtns{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.evbtns .del{margin:0}
+.evbtns .edt{color:var(--accent)}
+.evbtns .okb{background:var(--ok);border-color:var(--ok);color:#fff}
+.row.apr>span{flex:1}
+.aprb{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin:8px 0}
+.thumb{aspect-ratio:1;border:1px solid var(--line);border-radius:10px;background:var(--soft) center/cover no-repeat;padding:0;transition:transform .18s var(--ease,ease),box-shadow .2s}
+.thumb:hover{transform:scale(1.04);box-shadow:0 10px 18px -10px rgba(20,23,27,.5)}
+.upl{display:inline-flex;align-items:center;cursor:pointer}
+.upl.busy{opacity:.6;pointer-events:none}
+dialog.wide{width:min(920px,calc(100vw - 24px))}
+.lb{padding:16px;display:grid;gap:10px}
+.lb img{display:block;max-width:100%;max-height:68vh;margin:0 auto;border-radius:10px;background:var(--soft)}
+.lb .fnote{text-align:center}
 </style></head><body>
 <div id="boot" class="boot">Loading…</div>
 <div id="auth" hidden><form id="authForm" class="authbox" data-mode="in" novalidate>
@@ -491,7 +509,7 @@ dialog input:focus,dialog select:focus,dialog textarea:focus,.authbox input:focu
           <section class="panel box"><h2>Needs attention</h2><div id="attention"></div></section>
           <section class="panel box" id="zonePanel">
             <h2 id="zoneTitle">Zone targets</h2><div id="zones"></div>
-            <p class="note">Each zone needs one Tarbiya activity and one main activity every quarter. Planned activities count.</p>
+            <p class="note">Each zone needs one Tarbiya activity and one main activity every quarter. Approved activities count, including planned ones.</p>
           </section>
         </aside>
       </div>
@@ -549,7 +567,7 @@ const YEAR=new Date().getFullYear();
 /* ========== app state ========== */
 let ownerId=null;
 let me={id:null,name:'',isOwner:false,canWrite:true,role:'',all:false,dept:'',zone:'',team:false,title:''};
-const C={members:[],requests:[],events:[],tasks:[],people:[],studies:[],progress:[],attendance:[],notes:[],rec:[],tor:[]};
+const C={members:[],requests:[],events:[],tasks:[],people:[],studies:[],progress:[],attendance:[],notes:[],rec:[],tor:[],media:[]};
 const BASEZ=Object.assign({},ZONES);
 const READY={};const NAMES={};
 let events=[],TASKS=[],page='cal';
@@ -572,7 +590,7 @@ function index(){
       const a=L[i],b=L[j];
       const over=mins(a.start)<mins(b.end)&&mins(b.start)<mins(a.end);
       const sameVenue=a.loc&&a.loc===b.loc&&a.loc!=='Online';
-      if(over&&(a.dept===b.dept||sameVenue)){
+      if(over&&a.status!=='declined'&&b.status!=='declined'&&(a.dept===b.dept||sameVenue)){
         (clashMap[a.id]=clashMap[a.id]||[]).push(b.title);
         (clashMap[b.id]=clashMap[b.id]||[]).push(a.title);
       }
@@ -599,7 +617,7 @@ function monthView(){
     h+='<button class="'+cls.join(' ')+'" data-k="'+k+'" aria-label="'+fLong.format(d)+', '+L.length+' activities'+(dayClash(k)?', clash':'')+'">';
     h+='<span class="num">'+d.getDate()+'</span>';
     if(dayClash(k))h+='<i class="clash" title="Clash">!</i>';
-    L.slice(0,3).forEach(e=>{h+='<span class="pill" style="--c:'+cv(e)+'"><em>'+e.start+'</em>'+esc(e.title)+'</span>'});
+    L.slice(0,3).forEach(e=>{h+='<span class="pill'+(e.status!=='approved'?' pend':'')+'" style="--c:'+cv(e)+'"><em>'+e.start+'</em>'+esc(e.title)+'</span>'});
     if(L.length>3)h+='<span class="more">+'+(L.length-3)+' more</span>';
     h+='<span class="dots">'+L.slice(0,6).map(e=>'<i style="--c:'+cv(e)+'" ></i>').join('')+'</span>';
     h+='</button>';
@@ -615,7 +633,7 @@ function weekView(){
     h+='<button class="whead" data-k="'+k+'"><span class="num">'+d.getDate()+'</span><span><small>'+fDow.format(d)+'</small></span></button>';
     if(!L.length)h+='<div class="free">Nothing planned</div>';
     L.forEach(e=>{
-      h+='<button class="wcard" data-k="'+k+'" style="--c:'+cv(e)+'"><b>'+esc(e.title)+'</b><span>'+e.start+'–'+e.end+(e.zone?' · '+ZONES[e.zone].split(' ')[0]:'')+'</span>'+(clashMap[e.id]?'<i class="clash" title="Clash">!</i>':'')+'</button>';
+      h+='<button class="wcard'+(e.status!=='approved'?' pend':'')+'" data-k="'+k+'" style="--c:'+cv(e)+'"><b>'+esc(e.title)+'</b><span>'+e.start+'–'+e.end+(e.zone?' · '+ZONES[e.zone].split(' ')[0]:'')+'</span>'+(clashMap[e.id]?'<i class="clash" title="Clash">!</i>':'')+'</button>';
     });
     h+='</div>';
   }
@@ -693,7 +711,7 @@ function renderZones(){
   $('#zoneTitle').textContent='Zone targets, Q'+(q+1);
   let h='';
   Object.keys(ZONES).filter(z=>me.all||(me.dept&&!me.team)||me.zone===z).forEach(z=>{
-    const L=events.filter(e=>e.zone===z&&parse(e.date)>=qs&&parse(e.date)<=qe);
+    const L=events.filter(e=>e.status==='approved'&&e.zone===z&&parse(e.date)>=qs&&parse(e.date)<=qe);
     const t=L.some(e=>e.type==='tarbiya'),m=L.some(e=>e.type==='main');
     const st=t&&m?['g','On track']:(t||m)?['a','1 of 2 planned']:['r','Nothing planned'];
     h+='<div class="zone"><div class="zone-top"><span>'+ZONES[z]+'</span><span class="status '+st[0]+'">'+st[1]+'</span></div><div class="ticks"><span class="'+(t?'y':'')+'">'+(t?'✓':'○')+' Tarbiya activity</span><span class="'+(m?'y':'')+'">'+(m?'✓':'○')+' Main activity</span></div></div>';
@@ -834,7 +852,7 @@ async function loadNames(){}
 function rebuild(){
   Object.keys(ZONES).forEach(k=>{if(!BASEZ[k])delete ZONES[k]});
   R('zone').forEach(z=>{if(z.key&&z.name)ZONES[z.key]=z.name});
-  events=C.events.filter(e=>DEPTS[e.dept]&&e.date&&e.start&&e.end).map(e=>({id:e.id,title:e.title||'Untitled',dept:e.dept,zone:e.zone||'',type:e.type||'regular',date:e.date,start:e.start,end:e.end,loc:e.loc||'',lead:e.by?nameOf(e.by):'',chk:null,bud:e.budget?[e.budget,null]:null}));
+  events=C.events.filter(e=>DEPTS[e.dept]&&e.date&&e.start&&e.end).map(e=>({id:e.id,title:e.title||'Untitled',dept:e.dept,zone:e.zone||'',type:e.type||'regular',date:e.date,start:e.start,end:e.end,loc:e.loc||'',lead:e.by?nameOf(e.by):'',chk:null,bud:e.budget?[e.budget,null]:null,status:e.status||'approved',note:e.note||'',by:e.by})).filter(e=>e.status!=='declined'||canEditEvent(e));
   TASKS=C.tasks.filter(t=>DEPTS[t.dept]&&t.due).map(t=>({id:t.id,t:t.title||'Task',d:t.dept,who:nameOf(t.who),whoId:t.who,due:parse(t.due),done:!!t.done,zone:t.zone||''}));
   index();
 }
@@ -1344,7 +1362,7 @@ function planDetail(d,p){
   let h='<button class="linkbtn" data-act="planback" data-d="'+d+'">‹ All events</button><div class="panel box" style="margin-top:8px"><h2>'+esc(p.title)+'</h2><div class="tags">'+tagH(ETYPES[p.etype])+tagH(fShort.format(parse(p.date))+' '+parse(p.date).getFullYear())+'</div>';
   h+='<p class="meta">'+(p.loc?esc(p.loc)+' · ':'')+(p.expected?p.expected+' people expected · ':'')+(p.budget?'Budget '+money(p.budget):'No budget set')+(p.actual?' · spent '+money(p.actual)+(p.actual<=p.budget?' ('+money(p.budget-p.actual)+' under)':' ('+money(p.actual-p.budget)+' over)'):'')+'</p>';
   if(p.survey)h+='<p class="meta">Survey: '+esc(p.survey)+'</p>';
-  if(p.media)h+='<p class="meta">Photos and videos: '+esc(p.media)+'</p>';
+  if(p.media)h+='<p class="meta">Video or album link: '+esc(p.media)+'</p>';
   if(can)h+='<div class="btnrow"><button class="btn ghost sm" data-act="planedit" data-d="'+d+'" data-id="'+p.id+'">Edit details</button><button class="btn sm" data-act="planreview" data-d="'+d+'" data-id="'+p.id+'">Review, report and links</button><button class="btn ghost sm" data-act="plandelete" data-d="'+d+'" data-id="'+p.id+'">Delete</button></div>';
   h+='</div>';
   if(prev&&(prev.weak||prev.issues))h+='<div class="panel box subbox" style="border-color:var(--amber)"><h3>Last time’s weaknesses ('+esc(prev.title)+')</h3><p class="meta pre">'+esc([prev.weak,prev.issues].filter(Boolean).join('\n'))+'</p></div>';
@@ -1577,7 +1595,7 @@ function mediaSecs(){
     let L=R('plan').slice().sort((a,b)=>b.date.localeCompare(a.date));
     if(y)L=L.filter(p=>p.date.indexOf(y)===0);if(dp)L=L.filter(p=>p.dept===dp);
     const yrs=Array.from(new Set(R('plan').map(p=>p.date.slice(0,4)))).sort().reverse();
-    return '<label class="inl">Year <select data-fl="archyear"><option value="">All</option>'+yrs.map(v=>'<option'+(v===y?' selected':'')+'>'+v+'</option>').join('')+'</select></label> <label class="inl">Department <select data-fl="archdept"><option value="">All</option>'+deptOpts().map(o=>'<option value="'+o[0]+'"'+(dp===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label><div class="panel box">'+(L.length?L.map(p=>'<button class="prow" data-act="arcview" data-id="'+p.id+'"><span class="pl"><b>'+esc(p.title)+'</b><small>'+DEPTS[p.dept].n+' · '+esc(fShort.format(parse(p.date)))+' '+p.date.slice(0,4)+'</small></span><span class="tags">'+(p.media?tagH('Media link'):'')+(p.report?tagH('Report'):'')+(p.strong||p.weak?tagH('Review'):'')+'</span></button>').join(''):'<p class="empty">Every event plan from every department is kept here with its report, review and photo links.</p>')+'</div>';
+    return '<label class="inl">Year <select data-fl="archyear"><option value="">All</option>'+yrs.map(v=>'<option'+(v===y?' selected':'')+'>'+v+'</option>').join('')+'</select></label> <label class="inl">Department <select data-fl="archdept"><option value="">All</option>'+deptOpts().map(o=>'<option value="'+o[0]+'"'+(dp===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label><div class="panel box">'+(L.length?L.map(p=>'<button class="prow" data-act="arcview" data-id="'+p.id+'"><span class="pl"><b>'+esc(p.title)+'</b><small>'+DEPTS[p.dept].n+' · '+esc(fShort.format(parse(p.date)))+' '+p.date.slice(0,4)+'</small></span><span class="tags">'+(photosOf(p.id).length?tagH(photosOf(p.id).length+(photosOf(p.id).length===1?' photo':' photos')):'')+(p.media?tagH('Video link'):'')+(p.report?tagH('Report'):'')+(p.strong||p.weak?tagH('Review'):'')+'</span></button>').join(''):'<p class="empty">Every event plan from every department is kept here with its report, review and photo links.</p>')+'</div>';
   }};
   return [web,rep,arc,assetSec('media')];
 }
@@ -1587,9 +1605,9 @@ function zonesSecs(){
   const y=new Date().getFullYear();
   const board={id:'scorecard',label:'Scorecard',canAdd:()=>false,view:()=>{
     const zs=Object.keys(ZONES).filter(z=>me.all||me.zone===z);
-    let h='<div class="panel box"><p class="meta">Each zone needs at least one Tarbiya activity and one main activity every quarter. Planned activities count.</p>';
+    let h='<div class="panel box"><p class="meta">Each zone needs at least one Tarbiya activity and one main activity every quarter. Approved activities count, including planned ones.</p>';
     h+=zs.map(z=>{
-      const qs=[0,1,2,3].map(q=>{const L=events.filter(e=>e.zone===z&&parse(e.date).getFullYear()===y&&Math.floor(parse(e.date).getMonth()/3)===q);return {t:L.some(e=>e.type==='tarbiya'),m:L.some(e=>e.type==='main'),n:L.length}});
+      const qs=[0,1,2,3].map(q=>{const L=events.filter(e=>e.status==='approved'&&e.zone===z&&parse(e.date).getFullYear()===y&&Math.floor(parse(e.date).getMonth()/3)===q);return {t:L.some(e=>e.type==='tarbiya'),m:L.some(e=>e.type==='main'),n:L.length}});
       const cur=Math.floor(today.getMonth()/3);
       return '<div class="zone"><div class="zone-top"><span>'+esc(ZONES[z])+'</span></div><div class="ticks" style="flex-wrap:wrap">'+qs.map((q,i)=>'<span class="'+(q.t&&q.m?'y':'')+'" style="'+(i===cur?'font-weight:700;color:var(--ink)':'')+'">Q'+(i+1)+': '+(q.t?'✓':'○')+' Tarbiya '+(q.m?'✓':'○')+' Main</span>').join('')+'</div></div>';
     }).join('')||'<p class="empty">No zones yet.</p>';
@@ -1646,13 +1664,13 @@ const ACT={
   plandel:a=>{const p=planOf(a.dataset.id);if(!p||!needWrite())return;planWrite(p.id,{[a.dataset.ph]:(p[a.dataset.ph]||[]).filter((x,i)=>i!==+a.dataset.i)})},
   planadd:a=>{const p=planOf(a.dataset.id);if(!p||!needWrite())return;openForm({title:'Add item',submit:'Add',fields:[{name:'t',label:'Item',required:true}],onSubmit:async v=>{if(!v.t)return 'Enter the item.';return (await planWrite(p.id,{[a.dataset.ph]:(p[a.dataset.ph]||[]).concat([{t:v.t,done:false}])}))?null:'Could not save.'}})},
   planedit:a=>{const p=planOf(a.dataset.id);if(!p||!needWrite())return;openForm({title:'Edit details',submit:'Save',fields:[{name:'title',label:'Event name',required:true,value:p.title},{name:'date',label:'Date',type:'date',half:true,value:p.date},{name:'loc',label:'Location',half:true,value:p.loc},{name:'expected',label:'Expected people',type:'number',half:true,value:p.expected,min:0},{name:'budget',label:'Estimated budget (£)',type:'number',half:true,value:p.budget,min:0},{name:'actual',label:'Actual cost so far (£)',type:'number',value:p.actual,min:0}],onSubmit:async v=>{if(!v.title||!v.date)return 'Enter a name and date.';return (await planWrite(p.id,{title:v.title,date:v.date,loc:v.loc,expected:v.expected,budget:v.budget,actual:v.actual}))?null:'Could not save.'}})},
-  planreview:a=>{const p=planOf(a.dataset.id);if(!p||!needWrite())return;openForm({title:'Review, report and links',submit:'Save',fields:[{name:'strong',label:'What went well',type:'textarea',value:p.strong||''},{name:'weak',label:'Weaknesses: what to fix next time (one per line)',type:'textarea',value:p.weak||''},{name:'issues',label:'Issues that came up',type:'textarea',value:p.issues||''},{name:'survey',label:'Survey link or results summary',value:p.survey||''},{name:'media',label:'Photos and videos link (Drive or YouTube)',value:p.media||''},{name:'report',label:'Report',type:'textarea',value:p.report||''}],onSubmit:async v=>{const data=Object.assign({},v);if(v.report&&!p.report)data.reportStatus='draft';return (await planWrite(p.id,data))?null:'Could not save.'}})},
+  planreview:a=>{const p=planOf(a.dataset.id);if(!p||!needWrite())return;openForm({title:'Review, report and links',submit:'Save',fields:[{name:'strong',label:'What went well',type:'textarea',value:p.strong||''},{name:'weak',label:'Weaknesses: what to fix next time (one per line)',type:'textarea',value:p.weak||''},{name:'issues',label:'Issues that came up',type:'textarea',value:p.issues||''},{name:'survey',label:'Survey link or results summary',value:p.survey||''},{name:'media',label:'Video or album link (YouTube or Drive)',value:p.media||''},{name:'report',label:'Report',type:'textarea',value:p.report||''}],onSubmit:async v=>{const data=Object.assign({},v);if(v.report&&!p.report)data.reportStatus='draft';return (await planWrite(p.id,data))?null:'Could not save.'}})},
   plandelete:a=>{const p=planOf(a.dataset.id);if(p)confirmDlg('Delete this event plan?',p.title+' and its checklists will be deleted.',async()=>{if(await safe(col('rec').doc(p.id).delete())){PLID[a.dataset.d]=null;renderCurrent()}})},
   regdel:a=>confirmDlg('Delete this session?','The payments recorded for it will be removed.',async()=>{await safe(col('rec').doc(a.dataset.id).delete())}),
   recdel:a=>confirmDlg(a.dataset.t||'Delete this record?','This cannot be undone.',async()=>{await safe(col('rec').doc(a.dataset.id).delete())}),
   toredit:a=>torEdit(a.dataset.d),
   feeset:()=>{if(!needWrite())return;openForm({title:'Fee settings',submit:'Save',fields:[{name:'fee',label:'Monthly membership fee (£)',type:'number',value:SETTINGS.fee,min:0,half:true},{name:'alertMonths',label:'Alert after missed months',type:'number',value:SETTINGS.alertMonths,min:1,max:12,half:true},{name:'alertWeeks',label:'Alert after missed weekly sessions',type:'number',value:SETTINGS.alertWeeks,min:1,max:12}],onSubmit:async v=>(await safe(db.doc('meta/settings').set({fee:v.fee,alertMonths:v.alertMonths||2,alertWeeks:v.alertWeeks||2})))?null:'Could not save.'})},
-  arcview:a=>{const p=planOf(a.dataset.id);if(!p)return;openForm({title:p.title,note:[DEPTS[p.dept].n+' · '+fShort.format(parse(p.date))+' '+p.date.slice(0,4)+(p.loc?' · '+p.loc:''),p.report?'REPORT\n'+p.report:'',p.strong?'WENT WELL\n'+p.strong:'',p.weak?'WEAKNESSES\n'+p.weak:'',p.issues?'ISSUES\n'+p.issues:'',p.survey?'SURVEY: '+p.survey:'',p.media?'PHOTOS AND VIDEOS: '+p.media:''].filter(Boolean).join('\n\n'),submit:'Close',fields:[],noFocus:true,onSubmit:async()=>{}})},
+  arcview:a=>{const p=planOf(a.dataset.id);if(!p)return;openForm({title:p.title,note:[DEPTS[p.dept].n+' · '+fShort.format(parse(p.date))+' '+p.date.slice(0,4)+(p.loc?' · '+p.loc:''),p.report?'REPORT\n'+p.report:'',p.strong?'WENT WELL\n'+p.strong:'',p.weak?'WEAKNESSES\n'+p.weak:'',p.issues?'ISSUES\n'+p.issues:'',p.survey?'SURVEY: '+p.survey:'',p.media?'VIDEO OR ALBUM LINK: '+p.media:''].filter(Boolean).join('\n\n'),submit:'Close',fields:[],noFocus:true,onSubmit:async()=>{}})},
   reportlive:a=>{if(needWrite())planWrite(a.dataset.id,{reportStatus:'live'}).then(ok=>{if(ok)toast('Report approved and marked as live.')})},
   aidraft:a=>{
     const p=planOf(a.dataset.id);if(!p)return;
@@ -1706,7 +1724,7 @@ const FETCH={
   },
   async events(){
     const rows=await SBX.must(sb.from('events').select('*,event_budgets(amount)'));
-    C.events=rows.map(e=>({id:e.id,title:e.title,dept:e.dept,zone:e.zone||'',type:e.etype,date:e.event_date,start:hm(e.start_time),end:hm(e.end_time),loc:e.location||'',by:e.created_by,budget:(e.event_budgets&&(Array.isArray(e.event_budgets)?(e.event_budgets[0]||{}).amount:e.event_budgets.amount))||0}));
+    C.events=rows.map(e=>({id:e.id,title:e.title,dept:e.dept,zone:e.zone||'',type:e.etype,date:e.event_date,start:hm(e.start_time),end:hm(e.end_time),loc:e.location||'',by:e.created_by,status:e.status||'approved',note:e.decline_note||'',budget:(e.event_budgets&&(Array.isArray(e.event_budgets)?(e.event_budgets[0]||{}).amount:e.event_budgets.amount))||0}));
   },
   async tasks(){
     const rows=await SBX.must(sb.from('tasks').select('*'));
@@ -1743,15 +1761,19 @@ const FETCH={
     const rows=await SBX.must(sb.from('tor').select('*'));
     C.tor=rows.map(t=>({id:t.dept,vision:t.vision||'',scope:t.scope||'',roles:t.roles||'',targets:t.targets||'',reporting:t.reporting||'',reviewed:t.reviewed_on?fLong.format(parse(t.reviewed_on))+' '+t.reviewed_on.slice(0,4):''}));
   },
+  async media(){
+    const rows=await SBX.must(sb.from('media_files').select('*'));
+    C.media=rows.map(m=>({id:m.id,rid:m.record_id,path:m.path,by:m.uploaded_by,at:m.created_at}));
+  },
   async settings(){
     const rows=await SBX.must(sb.from('settings').select('*').eq('id',1));
     const s=rows[0];SETTINGS=Object.assign({},SETTINGS_DEF,s?{fee:Number(s.member_fee),alertMonths:s.alert_months,alertWeeks:s.alert_weeks}:{});
   }
 };
-const ALL_COLS=['profiles','events','tasks','people','studies','progress','attendance','notes','rec','tor','settings'];
+const ALL_COLS=['profiles','events','tasks','people','studies','progress','attendance','notes','rec','tor','media','settings'];
 async function refresh(c){
   try{await FETCH[c]()}catch(e){console.error('fetch',c,e)}
-  const map={profiles:['members','requests'],settings:[]};
+  const map={profiles:['members','requests'],settings:[],media:[]};
   (map[c]||[c]).forEach(k=>READY[k]=true);
   if(c==='profiles'||c==='events'||c==='tasks')await fillNames();
   schedule();
@@ -1763,6 +1785,13 @@ const WRITE={
     async set(id,d){
       await SBX.must(sb.from('events').insert({id,title:d.title,dept:d.dept,zone:nz(d.zone),etype:d.type||'regular',event_date:d.date,start_time:d.start,end_time:d.end,location:d.loc||null,created_by:me.id}));
       if(d.budget>0)await SBX.must(sb.from('event_budgets').upsert({event_id:id,amount:d.budget}));
+    },
+    async upd(id,d){
+      if('status' in d){await SBX.must(sb.from('events').update({status:d.status,decline_note:d.status==='declined'?(d.note||null):null}).eq('id',id));return}
+      /* budget first, so the approval rule sees the new budget when the activity is saved */
+      if(d.budget>0)await SBX.must(sb.from('event_budgets').upsert({event_id:id,amount:d.budget}));
+      else await SBX.must(sb.from('event_budgets').delete().eq('event_id',id));
+      await SBX.must(sb.from('events').update({title:d.title,dept:d.dept,zone:nz(d.zone),etype:d.type||'regular',event_date:d.date,start_time:d.start,end_time:d.end,location:d.loc||null}).eq('id',id));
     },
     async del(id){await SBX.must(sb.from('events').delete().eq('id',id))}
   },
@@ -1884,6 +1913,180 @@ sb.auth.onAuthStateChange((ev,s)=>{
   if(ev==='SIGNED_OUT'){onSession(null);return}
   if(ev==='SIGNED_IN'||ev==='INITIAL_SESSION'||ev==='TOKEN_REFRESHED'){if($('#authForm').dataset.mode==='new')return;setTimeout(()=>onSession(s),0)}
 });
+
+/* ================================================================
+   Activities: edit + President approval.  Event plans: photo upload.
+   ================================================================ */
+const APPROVAL_NOTE='Main activities and activities with a budget go to the President for approval before they count.';
+function eventForm(ex){
+  const lockDept=!!(me.dept&&!me.all),lockZone=!!(me.zone&&!me.dept&&!me.all);
+  const fields=[
+    {name:'title',label:'Activity name',required:true,placeholder:"e.g. Brothers' hike",value:ex?ex.title:''},
+    {name:'dept',label:'Department',type:'select',half:true,options:Object.keys(DEPTS).map(k=>[k,DEPTS[k].n]),value:ex?ex.dept:(lockDept?me.dept:'dawah'),disabled:lockDept},
+    {name:'zone',label:'Zone',type:'select',half:true,options:[['','No zone']].concat(Object.keys(ZONES).map(k=>[k,ZONES[k]])),value:ex?ex.zone:(lockZone?me.zone:''),disabled:lockZone},
+    {name:'type',label:'Counts as',type:'select',options:[['main','Main activity'],['tarbiya','Tarbiya activity'],['regular','Regular session']],value:ex?ex.type:'main'},
+    {name:'date',label:'Date',type:'date',required:true,value:ex?ex.date:state.sel},
+    {name:'start',label:'Starts',type:'time',half:true,value:ex?ex.start:'18:00',required:true},
+    {name:'end',label:'Ends',type:'time',half:true,value:ex?ex.end:'20:00',required:true},
+    {name:'loc',label:'Location',placeholder:'e.g. Community hall',value:ex?ex.loc:''},
+    {name:'budget',label:'Estimated budget (£, optional)',type:'number',half:!ex,min:0,max:100000,value:ex&&ex.bud?ex.bud[0]:''}
+  ];
+  if(!ex)fields.push({name:'weeks',label:'Repeat weekly for (weeks)',type:'number',half:true,value:1,min:1,max:26});
+  openForm({title:ex?'Edit activity':'Add activity',submit:ex?'Save changes':'Add activity',note:me.isOwner?'':APPROVAL_NOTE,fields,onSubmit:async v=>{
+    if(!v.title)return 'Enter a name for the activity.';
+    if(!v.date)return 'Choose a date.';
+    if(!v.start||!v.end||mins(v.end)<=mins(v.start))return 'The end time must be after the start time.';
+    const n=ex?1:Math.max(1,Math.min(26,Math.round(v.weeks)||1)),clashes=[],ids=[];
+    for(let i=0;i<n;i++){
+      const d=key(addDays(parse(v.date),7*i)),id=ex?ex.id:newId();
+      const doc={title:v.title,dept:v.dept,zone:v.zone,type:v.type,date:d,start:v.start,end:v.end,loc:v.loc,by:me.id,budget:v.budget>0?v.budget:0};
+      const hit=events.filter(e=>e.id!==id&&e.status!=='declined'&&e.date===d&&mins(e.start)<mins(v.end)&&mins(v.start)<mins(e.end)&&(e.dept===v.dept||(v.loc&&e.loc===v.loc&&v.loc!=='Online')));
+      if(hit.length)clashes.push(fShort.format(parse(d))+' with '+hit[0].title);
+      const ok=await safe(ex?col('events').doc(id).update(doc):col('events').doc(id).set(doc));
+      if(!ok)return 'Could not save. Please try again.';
+      ids.push(id);
+    }
+    state.sel=v.date;state.cursor=parse(v.date);
+    const pend=C.events.some(x=>ids.indexOf(x.id)>=0&&x.status==='pending');
+    if(clashes.length)toast((ex?'Saved':'Added')+', but it clashes: '+clashes.slice(0,2).join('; ')+(clashes.length>2?' and more.':'.'),true);
+    else if(pend)toast((ex?'Saved.':'Added.')+' Sent to the President for approval.');
+    else toast(ex?'Changes saved.':(n>1?n+' weekly activities added.':'Activity added to the calendar.'));
+    render();
+  }});
+}
+$('#addBtn').onclick=()=>eventForm(null);
+
+/* activity card: status, edit, approve */
+const _card=card;
+card=function(e){
+  let h=_card(e).replace('<button class="del" data-del="'+e.id+'">Delete activity</button>','');
+  let x='';
+  if(e.status==='pending')x+='<p class="pendnote">Awaiting the President’s approval</p>';
+  if(e.status==='declined')x+='<p class="warn">Declined by the President'+(e.note?': '+esc(e.note):'')+'. Edit it to send it again, or delete it.</p>';
+  let b='';
+  if(me.isOwner&&e.status==='pending')b+='<button class="del okb" data-approve-ev="'+e.id+'">Approve</button><button class="del" data-decline-ev="'+e.id+'">Decline</button>';
+  if(canEditEvent(e))b+='<button class="del edt" data-edit-ev="'+e.id+'">Edit</button><button class="del" data-del="'+e.id+'">Delete</button>';
+  if(b)x+='<div class="evbtns">'+b+'</div>';
+  return h.replace(/<\/article>$/,x+'</article>');
+};
+async function decide(id,status){
+  const e=events.find(x=>x.id===id);if(!e||!me.isOwner)return;
+  if(status==='approved'){if(await safe(col('events').doc(id).update({status:'approved'})))toast('Approved: '+e.title+'.');render();return}
+  openForm({title:'Decline this activity?',note:e.title+' on '+fShort.format(parse(e.date))+'. The lead will see your reason and can edit it and send it again.',submit:'Decline',fields:[{name:'note',label:'Reason (optional)',value:''}],onSubmit:async v=>{
+    if(!(await safe(col('events').doc(id).update({status:'declined',note:v.note}))))return 'Could not save. Please try again.';
+    toast('Declined: '+e.title+'.');render();
+  }});
+}
+const pendingEvents=()=>events.filter(e=>e.status==='pending').sort((a,b)=>a.date.localeCompare(b.date));
+const _renderAttention=renderAttention;
+renderAttention=function(){
+  _renderAttention();
+  let h='';
+  if(me.isOwner){
+    pendingEvents().forEach(e=>{h+='<div class="row apr" style="--c:var(--amber)"><i class="d"></i><span><b>Approve: '+esc(e.title)+'</b><small>'+esc(fShort.format(parse(e.date)))+' · '+DEPTS[e.dept].n+(e.by?' · from '+esc(nameOf(e.by)):'')+(e.bud?' · budget £'+e.bud[0]:'')+'</small><span class="aprb"><button class="btn sm" data-approve-ev="'+e.id+'">Approve</button><button class="btn ghost sm" data-decline-ev="'+e.id+'">Decline</button><button class="btn ghost sm" data-k="'+e.date+'">View day</button></span></span></div>'});
+  }else{
+    events.filter(e=>e.status!=='approved'&&canEditEvent(e)).sort((a,b)=>a.date.localeCompare(b.date)).forEach(e=>{h+='<button class="row" data-k="'+e.date+'" style="--c:var(--'+(e.status==='declined'?'bad':'amber')+')"><i class="d"></i><span><b>'+esc(e.title)+'</b><small class="'+(e.status==='declined'?'over':'')+'">'+(e.status==='declined'?'Declined by the President':'Awaiting the President’s approval')+' · '+esc(fShort.format(parse(e.date)))+'</small></span></button>'});
+  }
+  if(!h)return;
+  const A=$('#attention'),empty=A.querySelector('.empty');
+  A.innerHTML=h+(empty?'':A.innerHTML);
+};
+const _renderBanner=renderBanner;
+renderBanner=function(){
+  _renderBanner();
+  const n=me.isOwner?pendingEvents().length:events.filter(e=>e.status==='declined'&&canEditEvent(e)).length;
+  if(!n)return;
+  const b=$('#banner'),was=b.hidden?'':b.innerHTML;
+  b.hidden=false;
+  b.innerHTML='<b>'+n+'</b> '+(me.isOwner?(n===1?'activity awaits':'activities await')+' your approval':(n===1?'activity was':'activities were')+' declined')+(was?' · '+was:'');
+};
+document.addEventListener('click',ev=>{
+  const t=ev.target;
+  const ed=t.closest('[data-edit-ev]');if(ed){const e=events.find(x=>x.id===ed.dataset.editEv);if(e&&canEditEvent(e))eventForm(e);return}
+  const ap=t.closest('[data-approve-ev]');if(ap){decide(ap.dataset.approveEv,'approved');return}
+  const dc=t.closest('[data-decline-ev]');if(dc){decide(dc.dataset.declineEv,'declined');return}
+});
+
+/* ---------- photos on event plans ---------- */
+const BUCKET='event-media',URLC={};
+const photosOf=id=>C.media.filter(m=>m.rid===id).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+const canUpload=p=>!!p&&(me.all||me.dept==='media'||me.dept===p.dept);
+const canDelPhoto=m=>me.all||m.by===me.id||(!me.team&&!!me.dept);
+async function signed(paths){
+  const need=paths.filter(p=>!URLC[p]||URLC[p].exp<Date.now()+60000);
+  if(need.length){
+    try{const r=await sb.storage.from(BUCKET).createSignedUrls(need,3600);(r.data||[]).forEach(x=>{if(x&&x.signedUrl)URLC[x.path]={url:x.signedUrl,exp:Date.now()+3600e3}})}catch(e){console.error(e)}
+  }
+  return paths.map(p=>URLC[p]?URLC[p].url:'');
+}
+function galleryBox(p,where){
+  const L=photosOf(p.id);
+  return '<div class="panel box subbox gal" data-gallery="'+p.id+'"><h3>Photos <span class="note">'+L.length+'</span></h3><div class="thumbs">'+(L.length?L.map((m,i)=>'<button type="button" class="thumb" data-photo="'+p.id+'" data-i="'+i+'" aria-label="Open photo '+(i+1)+'"></button>').join(''):'')+'</div>'+(L.length?'':'<p class="empty">No photos yet.</p>')
+    +(canUpload(p)?'<div class="btnrow"><label class="btn sm upl">Upload photos<input type="file" accept="image/*" multiple hidden data-upload="'+p.id+'" data-where="'+where+'"></label></div><p class="note">Photos are made smaller before they upload. Add only photos you have consent to keep. For a video, paste its YouTube or Drive link under Review, report and links.</p>':'')+'</div>';
+}
+function fillGalleries(){
+  document.querySelectorAll('[data-gallery]').forEach(async box=>{
+    const L=photosOf(box.dataset.gallery);if(!L.length)return;
+    const urls=await signed(L.map(m=>m.path));
+    box.querySelectorAll('.thumb').forEach((b,i)=>{if(urls[i])b.style.backgroundImage='url("'+urls[i]+'")'});
+  });
+}
+const _planDetail=planDetail;
+planDetail=function(d,p){return _planDetail(d,p)+galleryBox(p,'plan')};
+const _renderDeptPage=renderDeptPage;
+renderDeptPage=function(d){_renderDeptPage(d);fillGalleries()};
+const _arcview=ACT.arcview;
+ACT.arcview=a=>{
+  _arcview(a);const p=planOf(a.dataset.id);if(!p)return;
+  const act=$('#dyn form .actions');if(act){act.insertAdjacentHTML('beforebegin',galleryBox(p,'archive'));fillGalleries()}
+};
+async function shrink(file){
+  const bmp=await createImageBitmap(file);
+  const s=Math.min(1,1600/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(bmp.width*s));c.height=Math.max(1,Math.round(bmp.height*s));
+  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+  return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('could not convert')),'image/jpeg',.85));
+}
+document.addEventListener('change',async ev=>{
+  const inp=ev.target.closest&&ev.target.closest('input[data-upload]');if(!inp)return;
+  const rid=inp.dataset.upload,where=inp.dataset.where,p=planOf(rid),files=[].slice.call(inp.files||[]).slice(0,30),lab=inp.closest('.upl');
+  if(!files.length||!canUpload(p))return;
+  if(lab)lab.classList.add('busy');
+  let done=0,bad=0;
+  for(const f of files){
+    toast('Uploading photo '+(done+bad+1)+' of '+files.length+'…');
+    try{
+      const blob=await shrink(f),id=newId(),path=rid+'/'+id+'.jpg';
+      await SBX.must(sb.from('media_files').insert({id,record_id:rid,path,uploaded_by:me.id}));
+      const up=await sb.storage.from(BUCKET).upload(path,blob,{contentType:'image/jpeg',upsert:false});
+      if(up.error){await sb.from('media_files').delete().eq('id',id);throw new Error(up.error.message)}
+      done++;
+    }catch(e){console.error(e);bad++}
+  }
+  await refresh('media');
+  toast(done+(done===1?' photo':' photos')+' uploaded'+(bad?', '+bad+' could not be uploaded.':'.'),!!bad&&!done);
+  if(where==='archive'&&$('#dyn').open)ACT.arcview({dataset:{id:rid}});
+});
+$('#dyn').addEventListener('close',()=>$('#dyn').classList.remove('wide'));
+async function openPhoto(rid,i){
+  const L=photosOf(rid),m=L[i];if(!m)return;
+  const u=(await signed([m.path]))[0],d=$('#dyn');
+  d.classList.add('wide');
+  d.innerHTML='<form method="dialog" class="lb"><img src="'+u+'" alt="Photo '+(i+1)+'"><p class="fnote">'+(i+1)+' of '+L.length+(m.by?' · added by '+esc(nameOf(m.by)):'')+'</p><div class="actions">'+(canDelPhoto(m)?'<button type="button" class="btn ghost" data-pdel style="margin-right:auto;color:var(--bad)">Delete</button>':'')+'<button type="button" class="btn ghost" data-pgo="'+(i-1)+'"'+(i>0?'':' disabled')+' aria-label="Previous">&#8249;</button><button type="button" class="btn ghost" data-pgo="'+(i+1)+'"'+(i<L.length-1?'':' disabled')+' aria-label="Next">&#8250;</button><button type="button" class="btn" data-pclose>Close</button></div></form>';
+  d.querySelector('[data-pclose]').onclick=()=>d.close();
+  d.querySelectorAll('[data-pgo]').forEach(b=>b.onclick=()=>openPhoto(rid,+b.dataset.pgo));
+  const del=d.querySelector('[data-pdel]');
+  if(del)del.onclick=async()=>{
+    if(!del.dataset.sure){del.dataset.sure='1';del.textContent='Tap again to delete';return}
+    del.disabled=true;
+    const r=await sb.storage.from(BUCKET).remove([m.path]);
+    if(r.error){toast('Could not delete the photo.',true);del.disabled=false;return}
+    await safe(SBX.must(sb.from('media_files').delete().eq('id',m.id)));
+    await refresh('media');d.close();toast('Photo deleted.');
+  };
+  if(!d.open)d.showModal();
+}
+document.addEventListener('click',ev=>{const t=ev.target.closest('[data-photo]');if(t){ev.preventDefault();openPhoto(t.dataset.photo,+t.dataset.i)}});
 
 /* ========== motion, hover and cursor layer ========== */
 (function(){
